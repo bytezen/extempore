@@ -1,0 +1,232 @@
+;;; Procedural checkerboard texture experiment
+
+(sys:load "extensions/webgpu-textures/webgpu-textures.xtm")
+
+(bind-func generate_checkerboard
+  (lambda (pixels:i8* width:i64 height:i64 tile:i64)
+    (let ((x:i64 0)
+          (y:i64 0))
+      (dotimes (y height)
+        (dotimes (x width)
+          (let ((offset (* 4 (+ x (* y width))))
+                (value:i8
+                  (if (= (modulo (+ (/ x tile)
+                                    (/ y tile)) 2) 0)
+                      -1
+                      0)))
+            (pset! pixels offset value)
+            (pset! pixels (+ offset 1) value)
+            (pset! pixels (+ offset 2) value)
+            (pset! pixels (+ offset 3) -1))))
+      void)))
+
+(bind-func test_checkerboard_pixels
+  (lambda ()
+    (let ((pixels:i8* (zalloc 262144)))
+      (generate_checkerboard pixels 256 256 32)
+
+      (printf "Pixel (0,0):   %lld\n"
+              (convert (pref pixels 0) i64))
+
+      (printf "Pixel (32,0):  %lld\n"
+              (convert (pref pixels 128) i64))
+
+      (printf "Pixel (0,32):  %lld\n"
+              (convert (pref pixels 32768) i64))
+
+      (printf "Pixel (32,32): %lld\n"
+              (convert (pref pixels 32896) i64))
+
+      (printf "Alpha (0,0):   %lld\n"
+              (convert (pref pixels 3) i64))
+      void)))
+
+(test_checkerboard_pixels)
+
+;;; Initialize WebGPU
+
+(if (<> (glfw_init) 1)
+    (begin (println "no display available, exiting") (quit 0)))
+
+(bind-val wgpu_window GLFWwindow*
+  (glfw_create_webgpu_window 800 600))
+
+(bind-val wgpu_instance WGPUInstance*
+  (wgpuCreateInstance null))
+
+(bind-val wgpu_surface WGPUSurface*
+  (xtm_wgpu_create_surface wgpu_instance wgpu_window))
+
+(bind-val wgpu_adapter WGPUAdapter*
+  (xtm_wgpu_request_adapter wgpu_instance wgpu_surface))
+
+(bind-val wgpu_device WGPUDevice*
+  (xtm_wgpu_request_device wgpu_instance wgpu_adapter))
+
+(bind-val wgpu_queue WGPUQueue*
+  (wgpuDeviceGetQueue wgpu_device))
+
+;;; Create GPU texture
+
+(bind-val checkerboard_texture WGPUTexture*
+  (xtm_wgpu_create_texture_2d
+    wgpu_device 256 256 18 6))
+
+;;; Generate and upload pixel data
+
+(bind-func upload_checkerboard
+  (lambda ()
+    (if (null? checkerboard_texture)
+        (printf "ERROR: Texture creation failed\n")
+        (let ((pixels:i8* (zalloc 262144)))
+          (generate_checkerboard pixels 256 256 32)
+
+          (xtm_wgpu_write_texture_2d
+            wgpu_queue
+            checkerboard_texture
+            pixels
+            262144
+            256
+            256
+            1024)
+
+          (printf "Checkerboard texture upload submitted.\n")))
+    void))
+
+(upload_checkerboard)
+
+;;; Fullscreen texture shader
+
+(bind-val CHECKERBOARD_WGSL i8*
+  "struct VertexOutput {
+    @builtin(position) pos: vec4f,
+    @location(0) uv: vec2f,
+};
+
+@group(0) @binding(0)
+var image_texture: texture_2d<f32>;
+
+@group(0) @binding(1)
+var image_sampler: sampler;
+
+@vertex
+fn vs_main(@builtin(vertex_index) idx: u32) -> VertexOutput {
+    var positions = array<vec2f, 3>(
+        vec2f(-1.0, -1.0),
+        vec2f( 3.0, -1.0),
+        vec2f(-1.0,  3.0)
+    );
+
+    let p = positions[idx];
+
+    var out: VertexOutput;
+    out.pos = vec4f(p, 0.0, 1.0);
+    out.uv = vec2f(
+        (p.x + 1.0) * 0.5,
+        (1.0 - p.y) * 0.5
+    );
+    return out;
+}
+
+@fragment
+fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
+    return textureSample(image_texture, image_sampler, uv);
+}")
+
+;;; Configure surface
+
+(bind-val wgpu_format i32
+  (xtm_wgpu_surface_format wgpu_surface wgpu_adapter))
+
+(bind-val wgpu_surface_configured i1
+  (begin
+    (xtm_wgpu_configure_surface
+      wgpu_surface wgpu_device wgpu_format wgpu_window)
+    1:i1))
+
+;;; Create shader and pipeline
+
+(bind-val wgpu_shader WGPUShaderModule*
+  (xtm_wgpu_create_shader wgpu_device CHECKERBOARD_WGSL))
+
+(bind-val wgpu_pipeline WGPURenderPipeline*
+  (xtm_wgpu_create_pipeline
+    wgpu_device wgpu_shader wgpu_format
+    "vs_main" "fs_main"))
+
+;;; Create texture resources
+
+(bind-val checkerboard_view WGPUTextureView*
+  (wgpuTextureCreateView checkerboard_texture null))
+
+(bind-val checkerboard_sampler WGPUSampler*
+  (xtm_wgpu_create_sampler wgpu_device 1))
+
+(bind-val checkerboard_layout WGPUBindGroupLayout*
+  (wgpuRenderPipelineGetBindGroupLayout wgpu_pipeline 0))
+
+(bind-val checkerboard_bind_group WGPUBindGroup*
+  (xtm_wgpu_create_texture_bind_group
+    wgpu_device
+    checkerboard_layout
+    checkerboard_view
+    checkerboard_sampler))
+
+(println "Checkerboard pipeline and resources initialized.")
+
+;;; Draw a textured frame
+
+(bind-func draw_checkerboard_frame
+  (lambda ()
+    (let ((encoder:WGPUCommandEncoder* null)
+          (pass:WGPURenderPassEncoder* null)
+          (view:WGPUTextureView* null))
+
+      (xtm_wgpu_begin_frame
+        wgpu_surface
+        wgpu_device
+        0.05 0.05 0.05 1.0
+        (ref encoder)
+        (ref pass)
+        (ref view))
+
+      (if (not (null? pass))
+          (begin
+            (wgpuRenderPassEncoderSetPipeline
+              pass wgpu_pipeline)
+
+            (wgpuRenderPassEncoderSetBindGroup
+              pass 0 checkerboard_bind_group 0 null)
+
+            (wgpuRenderPassEncoderDraw
+              pass 3 1 0 0)
+
+            (xtm_wgpu_end_frame
+              wgpu_surface
+              wgpu_queue
+              encoder
+              pass
+              view)))
+      void)))
+
+;;; Schedule rendering at 60 FPS
+
+(bind-func checkerboard_draw_loop
+  (lambda (time:i64 delta_t:double)
+    (glfwPollEvents)
+
+    (if (= (glfwWindowShouldClose wgpu_window) 0)
+        (begin
+          (draw_checkerboard_frame)
+
+          (let ((next_time
+                  (+ time (convert (* 44100. delta_t)))))
+            (callback next_time
+                      checkerboard_draw_loop
+                      next_time
+                      delta_t)))
+        (println "WebGPU window closed"))))
+
+(println "Starting checkerboard render loop.")
+
+(checkerboard_draw_loop (now) (/ 1.0 60.0))

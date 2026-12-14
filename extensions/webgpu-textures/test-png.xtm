@@ -1,0 +1,23 @@
+;;; Native PNG decoding experiment
+
+(sys:load "libs/core/png.xtm")
+
+(bind-func test_png
+  (lambda (path:i8*)
+    (let ((w:i32* (salloc 1))
+          (h:i32* (salloc 1))
+          (n:i32* (salloc 1))
+          (pixels (stbi_load path w h n 4)))
+      (if (null? pixels)
+          (printf "ERROR: %s\n" (stbi_failure_reason))
+          (begin
+            (printf "PNG decoded successfully.\n")
+            (printf "Width: %d\n" (pref w 0))
+            (printf "Height: %d\n" (pref h 0))
+            (printf "Source channels: %d\n" (pref n 0))
+            (printf "Output channels: 4 (RGBA)\n")
+            (printf "Buffer size: %d bytes\n"
+                    (* (pref w 0) (pref h 0) 4))
+            (stbi_image_free pixels)
+            (printf "Pixel memory released.\n")))
+      void)))

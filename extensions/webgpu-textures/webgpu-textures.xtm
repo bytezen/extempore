@@ -1,0 +1,75 @@
+;;; WebGPU texture extension
+;;; Experimental supplementary bindings
+
+(sys:load "libs/external/webgpu.xtm")
+
+;; Load supplementary C helper library.
+
+(bind-dylib libxtmwebgpu_textures
+  "/Users/rspell/opt/extempore-v0.13.0/extensions/webgpu-textures/libxtmwebgpu-textures.dylib")
+
+;; Additional opaque WebGPU type.
+
+(bind-alias WGPUSampler i8)
+
+;; Texture format constants verified against native header.
+
+(define WGPU_TEXTURE_FORMAT_RGBA8_UNORM #x12)
+(define WGPU_TEXTURE_FORMAT_RGBA8_UNORM_SRGB #x13)
+
+;; Texture usage flags.
+
+(define WGPU_TEXTURE_USAGE_COPY_DST #x02)
+(define WGPU_TEXTURE_USAGE_BINDING #x04)
+
+;; Sampler filtering modes.
+
+(define WGPU_FILTER_NEAREST 1)
+(define WGPU_FILTER_LINEAR 2)
+
+;; Supplementary C helper bindings.
+
+(bind-lib libxtmwebgpu_textures
+  xtm_wgpu_create_texture_2d
+  [WGPUTexture*,WGPUDevice*,i32,i32,i32,i64]*)
+
+(bind-lib libxtmwebgpu_textures
+  xtm_wgpu_write_texture_2d
+  [void,WGPUQueue*,WGPUTexture*,i8*,i64,i32,i32,i32]*)
+
+(bind-lib libxtmwebgpu_textures
+  xtm_wgpu_create_sampler
+  [WGPUSampler*,WGPUDevice*,i32]*)
+
+(bind-lib libxtmwebgpu_textures
+  xtm_wgpu_create_texture_bind_group
+  [WGPUBindGroup*,WGPUDevice*,WGPUBindGroupLayout*,WGPUTextureView*,WGPUSampler*]*)
+
+;; Direct native WebGPU bindings.
+
+(bind-lib libwgpu
+  wgpuTextureCreateView
+  [WGPUTextureView*,WGPUTexture*,i8*]*)
+
+(bind-lib libwgpu
+  wgpuRenderPipelineGetBindGroupLayout
+  [WGPUBindGroupLayout*,WGPURenderPipeline*,i32]*)
+
+;; Resource management.
+
+(bind-lib libwgpu wgpuTextureRelease
+  [void,WGPUTexture*]*)
+
+(bind-lib libwgpu wgpuTextureViewRelease
+  [void,WGPUTextureView*]*)
+
+(bind-lib libwgpu wgpuSamplerRelease
+  [void,WGPUSampler*]*)
+
+(bind-lib libwgpu wgpuBindGroupRelease
+  [void,WGPUBindGroup*]*)
+
+(bind-lib libwgpu wgpuBindGroupLayoutRelease
+  [void,WGPUBindGroupLayout*]*)
+
+(println "WebGPU texture extension loaded.")
