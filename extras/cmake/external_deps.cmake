@@ -100,7 +100,11 @@ if(EXTERNAL_SHLIBS_GRAPHICS)
     target_link_directories(xtmwebgpu PRIVATE
         ${_wgpu_dir}/lib
         ${EXT_DEPS_INSTALL_DIR}/lib)
-    target_link_libraries(xtmwebgpu PRIVATE wgpu_native glfw)
+    if(WIN32)
+        target_link_libraries(xtmwebgpu PRIVATE wgpu_native.dll.lib glfw3dll)
+    else()
+        target_link_libraries(xtmwebgpu PRIVATE wgpu_native glfw)
+    endif()
 
     if(APPLE)
         set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/extras/webgpu/xtmwebgpu.c
@@ -135,10 +139,10 @@ if(EXTERNAL_SHLIBS_GRAPHICS)
             COMMENT "Copying WebGPU graphics shared libs to ${EXT_PLATFORM_SHLIBS_DIR}"
             DEPENDS glfw3 wgpu_native_download xtmwebgpu
             COMMAND ${CMAKE_COMMAND} -E make_directory ${EXT_PLATFORM_SHLIBS_DIR}
-            COMMAND ${CMAKE_COMMAND} -E copy lib/glfw3.dll ${EXT_PLATFORM_SHLIBS_DIR}
+            COMMAND ${CMAKE_COMMAND} -E copy bin/glfw3.dll ${EXT_PLATFORM_SHLIBS_DIR}
             COMMAND ${CMAKE_COMMAND} -E copy lib/glfw3dll.lib ${EXT_PLATFORM_SHLIBS_DIR}/glfw3.lib
             COMMAND ${CMAKE_COMMAND} -E copy ${_wgpu_dir}/lib/${_wgpu_lib_name} ${EXT_PLATFORM_SHLIBS_DIR}
-            COMMAND ${CMAKE_COMMAND} -E copy ${_wgpu_dir}/lib/wgpu_native.lib ${EXT_PLATFORM_SHLIBS_DIR}
+            COMMAND ${CMAKE_COMMAND} -E copy ${_wgpu_dir}/lib/wgpu_native.dll.lib ${EXT_PLATFORM_SHLIBS_DIR}/wgpu_native.lib
             WORKING_DIRECTORY ${EXT_DEPS_INSTALL_DIR})
         set_target_properties(external_shlibs_graphics PROPERTIES FOLDER EXTERNAL_SHLIBS)
     endif()
